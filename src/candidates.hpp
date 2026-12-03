@@ -11,13 +11,16 @@ struct Mask {
 };
 Mask compile_mask(const std::string& text,const std::array<std::string,4>& custom);
 struct CandidateConfig {
-    std::vector<std::string> wordlists,masks,mask_files;
+    struct MaskSource { bool file; std::string value; };
+    std::vector<std::string> wordlists;
+    std::vector<MaskSource> sources;
     std::array<std::string,4> custom{};
     bool hexadecimal=false;
     bool increment=false;
     std::optional<std::size_t> increment_min,increment_max;
     std::string hybrid="append";
 };
+struct MaskRange { std::size_t minimum=0,maximum=0; };
 class Candidates {
 public:
     // Bytes hashed and counted across all wordlists, excluding masks, hash
@@ -30,9 +33,10 @@ public:
     void seek(std::uint64_t index);
     std::uint64_t position() const;
     std::string identity() const;
-    std::optional<std::uint64_t> keyspace() const;
-    std::optional<std::uint64_t> valid_total() const;
+    std::uint64_t keyspace() const;
+    std::uint64_t valid_total() const;
     std::uint64_t valid_position() const;
+    std::vector<MaskRange> mask_ranges() const;
     std::vector<std::filesystem::path> input_paths() const;
 private:
     struct Impl;

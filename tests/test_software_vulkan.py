@@ -19,7 +19,7 @@ if default.returncode:
     assert default.returncode==1 and 'No Vulkan GPU detected' in default.stderr,default.stderr
 for args in (['devices','--allow-software-vulkan','--backend','opencl'],
              ['selftest','--allow-software-vulkan','--cpu-only'],
-             ['benchmark','--allow-software-vulkan','--cpu'],
+             ['benchmark','--allow-software-vulkan','--backend', 'cpu'],
              ['devices','--allow-software-vulkan','--allow-software-vulkan']):
     result=run(args)
     assert result.returncode==1 and result.stderr.startswith('error:'),(args,result)
@@ -29,9 +29,9 @@ with tempfile.TemporaryDirectory(prefix='wifi-hardware-') as tmp:
     folder=Path(tmp)
     oracle.make(folder/'fixtures')
     output=folder/'results.json'
-    result=run(['recover','--backend','vulkan','--allow-software-vulkan',
+    result=run(['recover', '--mode', 'mask','--backend','vulkan','--allow-software-vulkan',
                 '--hashes',str(folder/'fixtures/all-types.hc22000'),'--mask','labpass42',
-                '--output',str(output)])
+                '--results-file',str(output)])
     assert result.returncode==0,(result.stdout,result.stderr)
     value=json.loads(output.read_text())
     hw=value['hardware']

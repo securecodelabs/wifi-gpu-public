@@ -3,23 +3,23 @@ $ErrorActionPreference = 'Stop'
 & "$PSScriptRoot\build.ps1" -Compiler $Compiler
 $exe = Join-Path (Split-Path -Parent $PSScriptRoot) 'build\wifi-gpu.exe'
 $arguments = @('selftest')
-if ($CpuOnly) { $arguments += '--cpu-only' } else { $arguments += @('--backend', $Backend) }
+if ($CpuOnly) { $arguments += @('--backend', 'cpu') } else { $arguments += @('--backend', $Backend) }
 & $exe @arguments
 if ($LASTEXITCODE -ne 0) { throw "Self-test failed: $LASTEXITCODE" }
 $invalid = @(
-    @('benchmark', '--batch', '0'), @('benchmark', '--batch', '262145'),
-    @('benchmark', '--chunk', '0'), @('benchmark', '--chunk', '4294967297'),
-    @('benchmark', '--repeats', '0'), @('benchmark', '--group', '0'),
-    @('benchmark', '--device', '-1'), @('benchmark', '--repeats', '2oops'),
-    @('benchmark', '--batch'), @('benchmark', '--unknown', '1'),
-    @('benchmark', '--batch', '2', '--batch', '4'),
-    @('devices', '--device', '0'), @('selftest', '--cpu-only', '--device', '0'),
+    @('benchmark', '--batch-size', '0'), @('benchmark', '--batch-size', '262145'),
+    @('benchmark', '--pbkdf2-chunk-size', '0'), @('benchmark', '--pbkdf2-chunk-size', '4294967297'),
+    @('benchmark', '--benchmark-runs', '0'), @('benchmark', '--workgroup-size', '0'),
+    @('benchmark', '--device-index', '-1'), @('benchmark', '--benchmark-runs', '2oops'),
+    @('benchmark', '--batch-size'), @('benchmark', '--unknown', '1'),
+    @('benchmark', '--batch-size', '2', '--batch-size', '4'),
+    @('devices', '--device-index', '0'), @('selftest', '--backend', 'cpu', '--device-index', '0'),
     @('recover'), @('--version', '--junk'),
-    @('devices','--backend','unknown'), @('selftest','--cpu-only','--backend','vulkan'),
+    @('devices','--backend','unknown'), @('selftest','--backend','cpu','--backend','vulkan'),
     @('devices','--backend'), @('devices','--backend','vulkan','--backend','opencl'),
-    @('benchmark','--threads','2'), @('benchmark','--cpu','--threads','0'),
-    @('benchmark','--cpu','--threads','65'), @('benchmark','--cpu','--group','64'),
-    @('benchmark','--cpu','--backend','vulkan'), @('benchmark','--cpu','--chunk','128')
+    @('benchmark','--cpu-threads','2'), @('benchmark','--backend','cpu','--cpu-threads','0'),
+    @('benchmark','--backend','cpu','--cpu-threads','65'), @('benchmark','--backend','cpu','--workgroup-size','64'),
+    @('benchmark','--backend','cpu','--backend','vulkan'), @('benchmark','--backend','cpu','--pbkdf2-chunk-size','128')
 )
 foreach ($case in $invalid) {
     # Native stderr behavior differs between PowerShell 5 and 7: collect using a process.

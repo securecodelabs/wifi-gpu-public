@@ -14,12 +14,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path)
-    parser.add_argument('--repeats', type=int, default=3)
-    parser.add_argument('--limit', type=int, default=32768)
+    parser.add_argument('--benchmark-runs', dest='repeats', type=int, default=3)
+    parser.add_argument('--candidate-limit', dest='limit', type=int, default=32768)
     parser.add_argument('--backend', choices=('opencl', 'vulkan', 'hip'), default='vulkan')
-    parser.add_argument('--batch', type=int, default=4096)
-    parser.add_argument('--group', type=int, default=128)
-    parser.add_argument('--chunk', type=int, default=128)
+    parser.add_argument('--batch-size', dest='batch', type=int, default=4096)
+    parser.add_argument('--workgroup-size', dest='group', type=int, default=128)
+    parser.add_argument('--pbkdf2-chunk-size', dest='chunk', type=int, default=128)
     parser.add_argument('--mask-file', type=Path)
     parser.add_argument('--warmup', action='store_true')
     args = parser.parse_args()
@@ -39,9 +39,9 @@ def main():
     path.write_text(fixture+'\n', encoding='ascii')
     source = ['--mask-file', str(args.mask_file.resolve())] if args.mask_file else [
         '--mask', 'benchmark?d?d?d?d?d?d']
-    command = [str(exe), 'recover', '--hashes', str(path), *source,
-               '--backend', args.backend, '--limit', str(args.limit), '--batch', str(args.batch),
-               '--group', str(args.group), '--chunk', str(args.chunk)]
+    command = [str(exe), 'recover','--mode','mask', '--hashes', str(path), *source,
+               '--backend', args.backend, '--candidate-limit', str(args.limit), '--batch-size', str(args.batch),
+               '--workgroup-size', str(args.group), '--pbkdf2-chunk-size', str(args.chunk)]
     devices = subprocess.run([str(exe), 'devices', '--backend', args.backend], capture_output=True, text=True, check=True)
     (output/'devices.txt').write_text(devices.stdout, encoding='utf-8')
     samples = []

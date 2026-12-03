@@ -46,5 +46,5 @@ cmake -S "$repo_dir" -B "$build_dir" -G Ninja \
 cmake --build "$build_dir" --parallel "$jobs"
 ctest --test-dir "$build_dir" --output-on-failure -LE gpu
 cmake --install "$build_dir"
-"$prefix/bin/wifi-gpu" selftest --cpu-only
+"$prefix/bin/wifi-gpu" selftest --backend cpu
 printf '\nInstalled wifi-gpu in %s/bin\n' "$prefix"

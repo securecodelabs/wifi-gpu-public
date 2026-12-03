@@ -29,17 +29,17 @@ def main():
             def set_gate(value):
                 temporary=gate.with_suffix('.new');temporary.write_text(value);temporary.replace(gate)
             set_gate('hold')
-            base=[str(args.exe.resolve()),'recover','--backend',args.backend,'--hashes',str(hashes),
-                  '--mask','?H'*10,'--batch',str(batch),'--limit',str(batch*3),'--output',str(output),'--activity-json']
+            base=[str(args.exe.resolve()),'recover', '--mode', 'mask','--backend',args.backend,'--hashes',str(hashes),
+                  '--mask','?H'*10,'--batch-size',str(batch),'--candidate-limit',str(batch*3),'--results-file',str(output),'--progress-json']
             env=dict(os.environ,LD_PRELOAD=str(args.shim.resolve()),WIFI_TEST_CHECKPOINT_PREFIX=str(session)+'.tmp.',
                      WIFI_TEST_CHECKPOINT_GATE=str(gate),WIFI_TEST_CHECKPOINT_MARKER=str(marker))
-            proc=subprocess.Popen([*base,'--session',str(session)],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            proc=subprocess.Popen([*base,'--checkpoint-file',str(session)],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             activities=[];errors=[]
             def read_out():
                 for line in proc.stdout:
-                    if line.startswith('WIFI_ACTIVITY '):
-                        event=json.loads(line.removeprefix('WIFI_ACTIVITY '))
-                        if event.get('latest_candidate_hex'):activities.append(event)
+                    event=json.loads(line)
+                    if event.get('schema')==2 and event.get('event')=='progress' and event.get('latest_candidate_hex'):
+                        activities.append(event)
             def read_err():
                 errors.extend(proc.stderr)
             readers=[threading.Thread(target=read_out),threading.Thread(target=read_err)]
@@ -74,7 +74,7 @@ def main():
                     assert offset()==0
                     if mode=='failure':assert 'Cannot flush snapshot' in ''.join(errors)
                 # Every mode resumes to the same independently verified hit.
-                resumed=subprocess.run([*base,'--resume',str(session)],capture_output=True,text=True,timeout=30)
+                resumed=subprocess.run([*base,'--resume-from',str(session)],capture_output=True,text=True,timeout=30)
                 assert resumed.returncode==0,(mode,resumed.stdout,resumed.stderr)
                 result=json.loads(output.read_text())
                 assert result['status']=='recovered' and result['recovered']==1

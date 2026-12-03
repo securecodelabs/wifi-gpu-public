@@ -33,9 +33,9 @@ def main():
             output = root/(name+'.json')
             # The hit falls in a partial final group after several batches.
             result = subprocess.run([
-                str(exe), 'recover', '--backend', 'opencl', '--kernel', str(path),
-                '--hashes', str(hashes), '--mask', 'A1B2C3D4?H?H', '--batch', '67',
-                '--chunk', '512', '--output', str(output)], capture_output=True,
+                str(exe), 'recover', '--mode', 'mask', '--backend', 'opencl', '--kernel-file', str(path),
+                '--hashes', str(hashes), '--mask', 'A1B2C3D4?H?H', '--batch-size', '67',
+                '--pbkdf2-chunk-size', '512', '--results-file', str(output)], capture_output=True,
                 text=True, timeout=90, env={**os.environ, 'WIFI_GPU_OPENCL_STATS': '1'})
             assert result.returncode == 0, (name, result.stdout, result.stderr)
             recovered = json.loads(output.read_text())
@@ -49,7 +49,7 @@ def main():
         invalid = root/'invalid.cl'
         invalid.write_text('not an OpenCL kernel')
         result = subprocess.run([str(exe), 'benchmark', '--backend', 'opencl',
-                                 '--kernel', str(invalid), '--batch', '1', '--repeats', '1'],
+                                 '--kernel-file', str(invalid), '--batch-size', '1', '--benchmark-runs', '1'],
                                 capture_output=True, text=True, timeout=90)
         assert result.returncode == 1 and 'OpenCL kernel compilation failed' in result.stderr
     print('PASS: OpenCL compact/legacy ABI, optional filter, compiler fallback and invalid source')

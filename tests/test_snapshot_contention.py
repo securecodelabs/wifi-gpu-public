@@ -12,7 +12,7 @@ def validate_session(path):
     data=path.read_bytes()
     marker=data.rfind(b'sha256\t')
     assert marker>=0 and data[marker+7:]==hashlib.sha256(data[:marker]).hexdigest().encode()+b'\n'
-    assert data.startswith(b'WIFI-GPU-SESSION\t1\n')
+    assert data.startswith(b'WIFI-GPU-CHECKPOINT\t2\n')
 
 
 def main():
@@ -20,7 +20,7 @@ def main():
     p.add_argument('--exe',type=Path,required=True)
     p.add_argument('--backend',choices=('cpu','vulkan','opencl'),default='cpu')
     args=p.parse_args(); exe=args.exe.resolve()
-    engine=['--cpu','--threads','3'] if args.backend=='cpu' else ['--backend',args.backend]
+    engine=['--backend', 'cpu','--cpu-threads','3'] if args.backend=='cpu' else ['--backend',args.backend]
     fixture=(Path(__file__).parent/'fixtures/all-types.hc22000').read_text().splitlines()[6]
     checks=0
     with tempfile.TemporaryDirectory(prefix='wifi-snapshot-contention-') as temporary:
@@ -30,8 +30,8 @@ def main():
                 folder=root/f'{kind}-{persistent}'; folder.mkdir()
                 session=folder/'progress.session'; output=folder/'results.json'
                 target=session if kind=='session' else output
-                base=[str(exe),'recover','--hashes',str(hashes),'--mask','absent?d?d?d?d?d?d',*engine,'--batch','16']
-                proc=subprocess.Popen([*base,'--runtime','1','--session',str(session),'--output',str(output)],
+                base=[str(exe),'recover', '--mode', 'mask','--hashes',str(hashes),'--mask','absent?d?d?d?d?d?d',*engine,'--batch-size','16']
+                proc=subprocess.Popen([*base,'--time-limit','1','--checkpoint-file',str(session),'--results-file',str(output)],
                                       stdout=subprocess.PIPE,stderr=subprocess.PIPE)
                 reader=None
                 try:
@@ -59,7 +59,7 @@ def main():
                     assert not list(folder.glob('*.tmp.*')) and not list(folder.glob('*.lock'))
                     checks+=1
                     # The preserved state remains usable after releasing either lock.
-                    resumed=subprocess.run([*base,'--resume',str(session),'--output',str(output),'--limit','1'],
+                    resumed=subprocess.run([*base,'--resume-from',str(session),'--results-file',str(output),'--candidate-limit','1'],
                                            capture_output=True,timeout=15)
                     assert resumed.returncode==4,(kind,persistent,resumed.stdout,resumed.stderr)
                     validate_session(session)

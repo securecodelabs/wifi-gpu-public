@@ -20,11 +20,11 @@ def main():
     parser.add_argument('--exe',required=True,type=Path)
     parser.add_argument('--baseline-exe',type=Path)
     parser.add_argument('--output-dir',required=True,type=Path)
-    parser.add_argument('--repeats',default=5,type=int)
-    parser.add_argument('--limit',default=32768,type=int)
-    parser.add_argument('--batch',default=4096,type=int)
-    parser.add_argument('--group',default=128,type=int)
-    parser.add_argument('--chunk',default=128,type=int)
+    parser.add_argument('--benchmark-runs', dest='repeats',default=5,type=int)
+    parser.add_argument('--candidate-limit', dest='limit',default=32768,type=int)
+    parser.add_argument('--batch-size', dest='batch',default=4096,type=int)
+    parser.add_argument('--workgroup-size', dest='group',default=128,type=int)
+    parser.add_argument('--pbkdf2-chunk-size', dest='chunk',default=128,type=int)
     parser.add_argument('--baseline-chunk',type=int)
     parser.add_argument('--include-cpu',action='store_true')
     parser.add_argument('--cpu-threads',default=min(os.cpu_count() or 1,64),type=int)
@@ -63,11 +63,11 @@ def main():
     def run(case,iteration=None):
         label,exe,backend=case
         limit=min(4096,args.limit) if iteration is None else args.limit
-        options=['--cpu','--threads',str(args.cpu_threads)] if backend=='cpu' else [
-            '--backend',backend,'--group',str(args.group),'--chunk',str((args.baseline_chunk or args.chunk) if label=='vulkan_baseline' else args.chunk)]
-        command=[str(exe),'recover','--hashes',str(fixture),*options,
-                 '--mask','benchmark?d?d?d?d?d?d','--limit',str(limit),
-                 '--batch',str(args.batch)]
+        options=['--backend','cpu','--cpu-threads',str(args.cpu_threads)] if backend=='cpu' else [
+            '--backend',backend,'--workgroup-size',str(args.group),'--pbkdf2-chunk-size',str((args.baseline_chunk or args.chunk) if label=='vulkan_baseline' else args.chunk)]
+        command=[str(exe),'recover','--mode','mask','--hashes',str(fixture),*options,
+                 '--mask','benchmark?d?d?d?d?d?d','--candidate-limit',str(limit),
+                 '--batch-size',str(args.batch)]
         start=time.perf_counter()
         process=subprocess.run(command,env=environment,capture_output=True,text=True,timeout=180)
         elapsed=time.perf_counter()-start

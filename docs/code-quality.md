@@ -8,8 +8,9 @@ python scripts/check-complexity.py
 ```
 
 The pinned, checksum-verified clang-tidy checker applies a cognitive-complexity
-limit of 25 to every function in `src/recovery.cpp`, including option parsing,
-checkpointing and verification helpers. It needs a C++17 compiler's standard
+limit of 25 across `src/recovery.cpp`, `src/recovery_config.cpp`,
+`src/checkpoint.cpp`, `src/preview.cpp` and `src/candidates.cpp`, including option
+parsing, input scanning, checkpointing and verification helpers. It needs a C++17 compiler's standard
 headers but no GPU, kernel compilation or full project build. On Windows,
 install the Visual Studio C++ build tools. This focused check covers recovery
 complexity, not every static-analysis rule or every source file.

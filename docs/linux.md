@@ -7,10 +7,10 @@ With WiFi GPU 0.17.0+ and the converter on PATH:
 ```sh
 set -o pipefail
 wifi-cap2hashcat capture.pcapng |
-  wifi-gpu recover --hashes - --cpu --wordlist words.txt --output results.json
+  wifi-gpu recover --mode wordlist --hashes - --backend cpu --wordlist words.txt --results-file results.json
 ```
 
-Select a supported GPU backend instead of `--cpu` when available. See the
+Select a supported GPU backend instead of `--backend cpu` when available. See the
 [pipeline guide](pipeline.md) for NVIDIA OpenCL/Vulkan examples, a synthetic
 walkthrough, conversion reports and session resume. Ubuntu CPU execution was
 verified locally; NVIDIA access was unavailable in the tested WSL environment.
@@ -23,7 +23,7 @@ Python 3.9+. Then run:
 
 ```sh
 bash scripts/build-native-linux.sh --prefix "$HOME/.local/opt/wifi-gpu"
-"$HOME/.local/opt/wifi-gpu/bin/wifi-gpu" selftest --cpu-only
+"$HOME/.local/opt/wifi-gpu/bin/wifi-gpu" selftest --backend cpu
 ```
 
 The script builds, runs non-GPU tests, and installs the executable, kernels, and
@@ -77,7 +77,7 @@ the host still needs a compatible driver. Building a container is optional:
 
 ```sh
 docker build -t wifi-gpu:local .
-docker run --rm wifi-gpu:local selftest --cpu-only
+docker run --rm wifi-gpu:local selftest --backend cpu
 ```
 
 GPU container access requires explicit device and group permissions appropriate

@@ -23,10 +23,10 @@ def main():
         for n in range(args.iterations):
             folder=root/str(n); folder.mkdir(); session=folder/'progress.session'
             report=folder/'signal.json'; threads=counts[n%len(counts)]
-            base=[str(exe),'recover','--cpu','--threads',str(threads),'--hashes',str(hashes),
-                  '--mask','absent?d?d?d?d?d?d','--batch','16']
+            base=[str(exe),'recover', '--mode', 'mask','--backend', 'cpu','--cpu-threads',str(threads),'--hashes',str(hashes),
+                  '--mask','absent?d?d?d?d?d?d','--batch-size','16']
             si=subprocess.STARTUPINFO(); si.dwFlags|=subprocess.STARTF_USESHOWWINDOW; si.wShowWindow=0
-            proc=subprocess.Popen([*base,'--runtime','10','--session',str(session)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+            proc=subprocess.Popen([*base,'--time-limit','10','--checkpoint-file',str(session)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                                   creationflags=subprocess.CREATE_NEW_CONSOLE,startupinfo=si)
             try:
                 deadline=time.monotonic()+5; observed=False
@@ -55,8 +55,8 @@ def main():
                 assert data[marker+7:]==hashlib.sha256(data[:marker]).hexdigest().encode()+b'\n'
                 previous=int(next(x.split(b'\t')[1] for x in data.splitlines() if x.startswith(b'next\t')))
                 # Switch worker count on resume and check the committed offset.
-                resume=[str(exe),'recover','--cpu','--threads',str(counts[(n+1)%len(counts)]),'--hashes',str(hashes),
-                        '--mask','absent?d?d?d?d?d?d','--resume',str(session),'--limit','1']
+                resume=[str(exe),'recover', '--mode', 'mask','--backend', 'cpu','--cpu-threads',str(counts[(n+1)%len(counts)]),'--hashes',str(hashes),
+                        '--mask','absent?d?d?d?d?d?d','--resume-from',str(session),'--candidate-limit','1']
                 resumed=subprocess.run(resume,capture_output=True,timeout=15)
                 assert resumed.returncode==4,(n,resumed.stdout,resumed.stderr)
                 assert f'\nnext\t{previous+1}\n' in session.read_text()

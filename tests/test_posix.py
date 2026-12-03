@@ -13,10 +13,10 @@ import time
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--exe', type=Path, required=True)
-    parser.add_argument('--backend', choices=('cpu', 'opencl', 'vulkan'), default='cpu')
+    parser.add_argument('--backend', choices=('cpu', 'opencl', 'vulkan', 'hip'), default='cpu')
     args = parser.parse_args()
     exe = args.exe.resolve()
-    engine = ['--cpu', '--threads', '2'] if args.backend == 'cpu' else ['--backend', args.backend]
+    engine = ['--backend', 'cpu', '--cpu-threads', '2'] if args.backend == 'cpu' else ['--backend', args.backend]
     checks = 0
     with tempfile.TemporaryDirectory(prefix='wifi-posix-') as directory:
         root = Path(directory)
@@ -25,8 +25,8 @@ def main():
         stems = root/'stems.txt'; stems.write_text('absent\nunused\n')
         # A hybrid source also exercises speculative GPU wordlist prefetch:
         # interruption/resume must use committed offsets, never the read cursor.
-        base = [str(exe),'recover',*engine,'--hashes',str(hashes),'--wordlist',str(stems),
-                '--mask','?d?d?d?d?d?d','--batch','16']
+        base = [str(exe),'recover', '--mode', 'append',*engine,'--hashes',str(hashes),'--wordlist',str(stems),
+                '--mask','?d?d?d?d?d?d','--batch-size','16']
 
         def call(args, expected):
             result = subprocess.run(args, capture_output=True, text=True, timeout=20)
@@ -50,12 +50,12 @@ def main():
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
             session = root/f'{sig}.session'
             output = root/f'{sig}.json'
-            proc = subprocess.Popen([*base,'--session',str(session),'--output',str(output)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            proc = subprocess.Popen([*base,'--checkpoint-file',str(session),'--results-file',str(output)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             try:
                 wait_ready(proc,session)
                 before = offset(session)
                 # A second writer cannot acquire a live session, even with overwrite.
-                rejected = call([*base,'--resume',str(session),'--limit','1'],1)
+                rejected = call([*base,'--resume-from',str(session),'--candidate-limit','1'],1)
                 assert 'lock' in rejected.stderr.lower()
                 checks += 1
                 proc.send_signal(sig)
@@ -63,7 +63,7 @@ def main():
                 assert proc.returncode == (-sig if sig==signal.SIGKILL else 3), (stdout,stderr)
                 stopped = offset(session)
                 assert stopped >= before
-                call([*base,'--resume',str(session),'--output',str(output),'--limit','1'],4)
+                call([*base,'--resume-from',str(session),'--results-file',str(output),'--candidate-limit','1'],4)
                 assert offset(session)==stopped+1
                 assert json.loads(output.read_text())['status']=='candidate_limit'
                 assert (session.with_name(session.name+'.lock')).stat().st_size==0
@@ -74,27 +74,27 @@ def main():
 
         # Atomic rename allows readers to keep the old inode and observe valid data.
         session=root/'readers.session'
-        call([*base,'--session',str(session),'--limit','1'],4)
+        call([*base,'--checkpoint-file',str(session),'--candidate-limit','1'],4)
         with session.open('rb') as reader:
             original=reader.read()
-            call([*base,'--resume',str(session),'--limit','1'],4)
+            call([*base,'--resume-from',str(session),'--candidate-limit','1'],4)
             reader.seek(0)
             assert reader.read()==original and session.read_bytes()!=original
         checks += 1
 
         # Case-sensitive paths, Unicode paths, and input aliases keep Linux semantics.
         words=root/'Žodis.txt'; words.write_text('labpass42\n')
-        call([str(exe),'recover','--cpu','--hashes',str(hashes),'--wordlist',str(words),'--output',str(root/'žodis.txt')],0)
+        call([str(exe),'recover', '--mode', 'wordlist','--backend', 'cpu','--hashes',str(hashes),'--wordlist',str(words),'--results-file',str(root/'žodis.txt')],0)
         alias=root/'alias'; alias.symlink_to(hashes)
-        call([*base,'--output',str(alias),'--overwrite','--limit','1'],1)
+        call([*base,'--results-file',str(alias),'--overwrite','--candidate-limit','1'],1)
         linked=root/'hardlink'; os.link(hashes,linked)
-        call([*base,'--output',str(linked),'--overwrite','--limit','1'],1)
+        call([*base,'--results-file',str(linked),'--overwrite','--candidate-limit','1'],1)
         checks += 3
 
         # A crash must not leave a stale lock that prevents restart, and a lock
         # symlink must never redirect writes to an unrelated file.
         bad=root/'bad.session'; lock=root/'bad.session.lock'; lock.symlink_to(words)
-        call([*base,'--session',str(bad),'--limit','1'],1)
+        call([*base,'--checkpoint-file',str(bad),'--candidate-limit','1'],1)
         assert words.read_text()=='labpass42\n'
         checks += 1
     print(f'PASS: {checks} POSIX lifecycle/atomicity/path scenarios')

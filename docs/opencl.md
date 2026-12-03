@@ -5,7 +5,7 @@ the devices and run the correctness checks first:
 
 ```sh
 wifi-gpu devices --backend opencl
-wifi-gpu selftest --backend opencl --device 0
+wifi-gpu selftest --backend opencl --device-index 0
 ```
 
 Version 0.16 automatically selects the measured profile when AMD's OpenCL
@@ -23,10 +23,10 @@ re-derived and verified on the CPU.
 ## Measured configuration
 
 ```sh
-wifi-gpu recover --backend opencl --device 0 --batch 262144 --group 64 --chunk 512 \
+wifi-gpu recover --mode mask --backend opencl --device-index 0 --batch-size 262144 --workgroup-size 64 --pbkdf2-chunk-size 512 \
   --hashes synthetic.hc22000 --mask '?H?H?H?H?H?H?H?H?H?H' \
-  --limit 16777216 --nonce-error-corrections 0 \
-  --session synthetic.session --output synthetic.json --activity-json
+  --candidate-limit 16777216 --nonce-error-corrections 0 \
+  --checkpoint-file synthetic.session --results-file synthetic.json --progress-json
 ```
 
 Use a generated synthetic record with a known password outside that bounded

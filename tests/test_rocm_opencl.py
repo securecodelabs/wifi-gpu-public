@@ -90,8 +90,8 @@ class RocmTests(unittest.TestCase):
         read_icd.assert_not_called()
 
     def test_invalid_limits_are_rejected_before_runtime_access(self):
-        for options in (['--device', '-1'], ['--batch', '262145'], ['--group', '0'],
-                        ['--chunk', '1025'], ['--repeats', '0'], ['--limit', '1024']):
+        for options in (['--device-index', '-1'], ['--batch-size', '262145'], ['--workgroup-size', '0'],
+                        ['--pbkdf2-chunk-size', '1025'], ['--benchmark-runs', '0'], ['--candidate-limit', '1024']):
             with self.subTest(options=options), \
                     patch.object(rocm.platform, 'system', return_value='Linux'), \
                     patch.object(rocm.os, 'geteuid', return_value=1000, create=True), \
@@ -126,8 +126,8 @@ class RocmTests(unittest.TestCase):
                     return FINAL, 3
                 return '', 1
 
-            args = ['--exe', str(exe), '--icd', str(icd), '--limit', '65536',
-                    '--repeats', '2', '--output-dir', str(root/'runs')]
+            args = ['--exe', str(exe), '--icd', str(icd), '--candidate-limit', '65536',
+                    '--benchmark-runs', '2', '--output-dir', str(root/'runs')]
             if check_only:
                 args.append('--check-only')
             with patch.object(rocm.platform, 'system', return_value='Linux'), \

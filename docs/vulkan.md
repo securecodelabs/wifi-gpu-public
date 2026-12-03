@@ -8,7 +8,7 @@ v0.15 uses shader interface v4 and rejects older v1/v2/v3 shaders.
 ```sh
 wifi-gpu devices --backend vulkan
 wifi-gpu selftest --backend vulkan
-wifi-gpu recover --backend vulkan --hashes network.hc22000 --wordlist words.txt
+wifi-gpu recover --mode wordlist --backend vulkan --hashes network.hc22000 --wordlist words.txt
 ```
 
 Vulkan supports batches of 1..262144 and chunks of 1..1024. Defaults remain
@@ -54,9 +54,9 @@ Select the printed ICD path for the engine process. For the tested x86-64 build:
 ```sh
 export VK_DRIVER_FILES="$HOME/.local/opt/wifi-gpu-radv-26.0.8/install/share/vulkan/icd.d/radeon_icd.x86_64.json"
 wifi-gpu selftest --backend vulkan
-wifi-gpu recover --backend vulkan --batch 262144 --group 256 --chunk 1024 \
+wifi-gpu recover --mode mask --backend vulkan --batch-size 262144 --workgroup-size 256 --pbkdf2-chunk-size 1024 \
   --hashes network.hc22000 --mask-file masks/hex-uppercase-10.txt \
-  --limit 16777216 --output results.json --session run.session
+  --candidate-limit 16777216 --results-file results.json --checkpoint-file run.session
 ```
 
 These settings measured sustained medians of 657.1 kH/s for masks and

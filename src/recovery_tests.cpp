@@ -6,13 +6,62 @@
 #include <cstring>
 #include <limits>
 #include <stdexcept>
+#include <chrono>
+#include <fstream>
 namespace wifi {
 namespace {
+struct WordFixture {
+    std::filesystem::path directory,path;
+    WordFixture() {
+        directory=std::filesystem::temp_directory_path()/std::filesystem::path("wifi-v2-"+
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        if(!std::filesystem::create_directory(directory)) throw std::runtime_error("Cannot create fixture directory");
+        path=directory/"words.txt";
+        std::ofstream out(path,std::ios::binary); out<<"abcdefgh\n";
+        if(!out) throw std::runtime_error("Cannot write word fixture");
+    }
+    ~WordFixture() {
+        std::error_code error; std::filesystem::remove(path,error); std::filesystem::remove(directory,error);
+    }
+};
+unsigned zero_hybrid_tests() {
+    WordFixture file; unsigned checks=0;
+    auto check=[&](bool ok) { if(!ok) throw std::runtime_error("Zero-prefix hybrid test failed"); ++checks; };
+    CandidateConfig c;
+    c.wordlists={file.path.u8string()}; c.sources={{false,"?d?d?d?d"}};
+    c.increment=true; c.increment_min=0; c.increment_max=4;
+    for(const auto* mode:{"append","prepend"}) {
+        c.hybrid=mode; Candidates source(c); Bytes actual;
+        check(source.keyspace()==11111 && source.valid_total()==11111);
+        unsigned count=1;
+        for(unsigned length=0;length<=4;++length) {
+            for(unsigned value=0;value<count;++value) {
+                auto digits=length?std::to_string(value):std::string{};
+                digits.insert(digits.begin(),length-digits.size(),'0');
+                const auto expected=c.hybrid=="append"?"abcdefgh"+digits:digits+"abcdefgh";
+                check(source.next(actual) && actual==bytes(expected));
+            }
+            count*=10;
+        }
+        check(!source.next(actual));
+        source.seek(11110); check(source.next(actual) && actual==bytes(c.hybrid=="append"?"abcdefgh9999":"9999abcdefgh"));
+        auto compact=c;
+        compact.sources={{false,"?d{0,4}"}}; compact.increment=false;
+        compact.increment_min.reset(); compact.increment_max.reset();
+        Candidates repeated(compact);
+        check(repeated.identity()==source.identity());
+        source.seek(0);
+        Bytes reference;
+        while(source.next(reference)) check(repeated.next(actual) && actual==reference);
+        check(!repeated.next(actual));
+    }
+    return checks;
+}
 unsigned incremental_mask_tests() {
     unsigned checks=0;
     auto check=[&](bool ok) { if(!ok) throw std::runtime_error("Incremental mask self-test failed"); ++checks; };
     CandidateConfig config;
-    config.masks={"prefix?1?1?1"}; config.custom[0]="01";
+    config.sources={{false,"prefix?1?1?1"}}; config.custom[0]="01";
     config.increment=true; config.increment_min=8; config.increment_max=9;
     Candidates candidates(config); Bytes value;
     check(candidates.keyspace()==12 && candidates.valid_total()==12);
@@ -25,17 +74,17 @@ unsigned incremental_mask_tests() {
         check(candidates.next(value) && value==bytes(expected[index]));
     }
     CandidateConfig manual;
-    manual.masks={"prefix?1?1","prefix?1?1?1"}; manual.custom=config.custom;
+    manual.sources={{false,"prefix?1?1"},{false,"prefix?1?1?1"}}; manual.custom=config.custom;
     check(Candidates(manual).identity()==candidates.identity());
     config.increment_max=63;
     check(Candidates(config).identity()==candidates.identity());
     config.increment_min=9;
     check(Candidates(config).identity()!=candidates.identity());
-    config.masks={"abcdefg\xc3\xa9?d"}; config.increment_min=8; config.increment_max=10;
+    config.sources={{false,"abcdefg\xc3\xa9?d"}}; config.increment_min=8; config.increment_max=10;
     Candidates unicode(config);
     check(unicode.keyspace()==12);
     check(unicode.next(value) && value==bytes("abcdefg\xc3"));
-    config.masks={"?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d"};
+    config.sources={{false,"?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d?d"}};
     config.increment_max=19;
     check(Candidates(config).keyspace()==11111111111100000000ULL);
     auto reject=[&](const CandidateConfig& invalid) {
@@ -44,18 +93,51 @@ unsigned incremental_mask_tests() {
         check(rejected);
     };
     config.increment_max=20; reject(config);
-    config.masks={"password"}; config.increment_min=9; config.increment_max=8; reject(config);
+    config.sources={{false,"password"}}; config.increment_min=9; config.increment_max=8; reject(config);
     config.increment_max=10; reject(config);
     config.increment_min=7; reject(config);
     config.increment_min=8; config.increment_max=64; reject(config);
     config.increment_max=8; config.increment=false; reject(config);
-    config.increment=true; config.masks.clear(); reject(config);
-    config.masks={std::string(64,'x')}; reject(config);
+    config.increment=true; config.sources.clear(); reject(config);
+    config.sources={{false,std::string(64,'x')}}; reject(config);
+    return checks;
+}
+unsigned repetition_tests() {
+    unsigned checks=0;
+    auto check=[&](bool ok) { if(!ok) throw std::runtime_error("Mask repetition test failed"); ++checks; };
+    CandidateConfig c,manual;
+    c.custom[0]="01"; manual.custom=c.custom;
+    c.sources={{false,"abcdefgh?1{0,2}x?1{0,1}"}};
+    // Ascending total length, then left-to-right repetition counts for ties.
+    manual.sources={{false,"abcdefghx"},{false,"abcdefghx?1"},{false,"abcdefgh?1x"},{false,"abcdefgh?1x?1"},{false,"abcdefgh?1?1x"},{false,"abcdefgh?1?1x?1"}};
+    Candidates compact(c),explicit_masks(manual);
+    check(compact.identity()==explicit_masks.identity());
+    Bytes actual,expected;
+    while(explicit_masks.next(expected)) check(compact.next(actual) && actual==expected);
+    for(std::uint64_t offset=0;offset<compact.keyspace();++offset) {
+        compact.seek(offset); explicit_masks.seek(offset);
+        check(compact.next(actual) && explicit_masks.next(expected) && actual==expected);
+    }
+    check(compile_mask("?H{10}",{}).size==(std::uint64_t{1}<<40));
+    check(compile_mask("a{3}??{2}?{?}",{}).at(0)==bytes("a{3}?{2}{}"));
+    check(compile_mask("?d?{0,4?}",{}).at(0)==bytes("0{0,4}"));
+    check(compile_mask("?d{0}",{}).at(0).empty());
+    auto reject=[&](const std::string& mask) {
+        c.sources={{false,mask}}; bool rejected=false;
+        try { Candidates unused(c); } catch(const std::invalid_argument&) { rejected=true; }
+        check(rejected);
+    };
+    for(const auto* mask:{"abcdefgh?d{}","abcdefgh?d{,4}","abcdefgh?d{4,}",
+            "abcdefgh?d{-1,4}","abcdefgh?d{4,0}","abcdefgh?d{1,2,3}",
+            "abcdefgh?d{1", "abcdefgh?d{1}{2}","?d{64}","?d{9999999999999999999}",
+            "?d{7,8}","?d{20}","?H{15,16}","?1{0,20}?1{0,20}?1{0,22}"}) reject(mask);
+    reject(std::string(4097,'a'));
+    c.increment=true; reject("?H{10}");
     return checks;
 }
 }
 unsigned recovery_unit_tests() {
-    unsigned checks=incremental_mask_tests();
+    unsigned checks=incremental_mask_tests()+zero_hybrid_tests()+repetition_tests();
     auto check=[&](bool ok,const char* label) { if(!ok) throw std::runtime_error(std::string("Recovery self-test failed: ")+label); ++checks; };
     auto reject=[&](auto fn,const char* label) {
         bool rejected=false;
@@ -65,12 +147,12 @@ unsigned recovery_unit_tests() {
     auto p=search_progress(200,100,80,10,500,0,1000);
     auto counted=search_progress(100,0,20,10,0,0,200,0,50,20);
     check(counted.fraction==0.4 && counted.eta_seconds==15 && counted.progress_basis=="search","counted source progress excludes rejected candidates");
-    check(p.candidates_per_second==8 && p.eta_seconds==40 && p.eta_basis=="candidates",
-          "speed excludes rejected words and resume offset; limit uses this run");
+    check(p.candidates_per_second==8 && p.eta_seconds==80 && p.eta_basis=="search",
+          "search ETA is independent of the attempt budget");
     check(p.fraction==0.2 && p.progress_basis=="search","source progress includes resume offset");
     p=search_progress(200,100,80,10,500,20,1000);
-    check(p.fraction==0.5 && p.progress_basis=="time" && p.eta_seconds==10 && p.eta_basis=="time",
-          "combined budgets show furthest consumed and earliest estimated end");
+    check(p.fraction==0.2 && p.progress_basis=="search" && p.eta_seconds==80 && p.eta_basis=="search",
+          "attempt time limit never masquerades as whole-search progress");
     check(p.search_eta_seconds==80 && p.runtime_remaining_seconds==10 && p.candidate_limit_eta_seconds==40,
           "independent timers survive a shorter runtime budget");
     check(counted.search_eta_seconds==15 && !counted.runtime_remaining_seconds && !counted.candidate_limit_eta_seconds,
@@ -87,7 +169,7 @@ unsigned recovery_unit_tests() {
     check(!p.search_eta_seconds && !p.runtime_remaining_seconds && !p.candidate_limit_eta_seconds,
           "unknown source does not create estimates");
     p=search_progress(0,0,0,0,100,20,std::nullopt);
-    check(!p.candidates_per_second && p.eta_seconds==20 && p.fraction==0,"startup has no invented rate");
+    check(!p.candidates_per_second && !p.eta_seconds && !p.fraction,"startup has no invented rate or search fraction");
     check(!p.search_eta_seconds && !p.candidate_limit_eta_seconds && p.runtime_remaining_seconds==20,
           "startup runtime countdown does not require candidate speed");
     p=search_progress(200,0,0,10,0,0,std::nullopt);
@@ -135,11 +217,11 @@ unsigned recovery_unit_tests() {
     check(compile_mask("?b",custom).at(255)==Bytes{255},"high byte mask");
     {
         CandidateConfig config;
-        config.masks={"prefix?1?d","literal!","abcdef?b?1"};
+        config.sources={{false,"prefix?1?d"},{false,"literal!"},{false,"abcdef?b?1"}};
         config.custom[0]="a?d";
         std::vector<Bytes> expected;
-        for(const auto& text:config.masks) {
-            const auto reference_mask=compile_mask(text,config.custom);
+        for(const auto& source:config.sources) {
+            const auto reference_mask=compile_mask(source.value,config.custom);
             for(std::uint64_t i=0;i<reference_mask.size;++i) expected.push_back(reference_mask.at(i));
         }
         Candidates sequential(config); Bytes next;
@@ -151,9 +233,9 @@ unsigned recovery_unit_tests() {
             for(std::size_t i=offset;i<std::min<std::size_t>(offset+3,expected.size());++i)
                 check(sequential.next(next) && next==expected[i],"mask cache resets on seek and mask boundary");
         }
-        config.masks={"?H?H?H?H?H?H?H?H?H?H"};
+        config.sources={{false,"?H?H?H?H?H?H?H?H?H?H"}};
         Candidates large(config);
-        const auto reference_mask=compile_mask(config.masks[0],config.custom);
+        const auto reference_mask=compile_mask(config.sources[0].value,config.custom);
         for(auto offset:{std::uint64_t{0xffffffff},reference_mask.size-2}) {
             large.seek(offset);
             for(std::uint64_t i=offset;i<std::min(offset+3,reference_mask.size);++i)

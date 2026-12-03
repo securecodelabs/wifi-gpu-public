@@ -29,11 +29,11 @@ def main():
         piped = run(['inspect', '--hashes', '-'], fixture)
         regular = run(['inspect', '--hashes', hashes])
         assert piped.stdout == regular.stdout
-        assert b'records=37' in piped.stdout
+        assert json.loads(piped.stdout)['record_count'] == 37
 
-        base = ['recover', '--cpu', '--threads', '2', '--mask', 'labpass42']
-        run([*base, '--hashes', '-', '--output', 'stdin.json'], fixture)
-        run([*base, '--hashes', hashes, '--output', 'file.json'])
+        base = ['recover', '--mode', 'mask', '--backend', 'cpu', '--cpu-threads', '2', '--mask', 'labpass42']
+        run([*base, '--hashes', '-', '--results-file', 'stdin.json'], fixture)
+        run([*base, '--hashes', hashes, '--results-file', 'file.json'])
         stream_result = json.loads((root / 'stdin.json').read_text())
         file_result = json.loads((root / 'file.json').read_text())
         assert stream_result['recovered'] == 37
@@ -45,13 +45,13 @@ def main():
         one = next(line for line in fixture.splitlines() if line.startswith(b'WPA*'))
         run(['inspect', '--hashes', '-'], b'\xef\xbb\xbf# comment\r\n\r\n' + one + b'\r\n' + one)
         dedup = run(['inspect', '--hashes', '-'], one + b'\n' + one + b'\n')
-        assert b'records=1 duplicates=1' in dedup.stdout
+        assert json.loads(dedup.stdout)['record_count'] == 1 and json.loads(dedup.stdout)['duplicates'] == 1
         for invalid in (b'', b'\n# empty\n', b'not-a-hash\n', b'x' * 16387,
                         one + b'\n\x1anot-a-hash\n', b'\xff\xfeW\x00P\x00A\x00',
                         b'\n' * 1000001):
             run(['inspect', '--hashes', '-'], invalid, code=1)
         # A valid prefix must not start recovery when the remaining stream is invalid.
-        run([*base, '--hashes', '-', '--output', 'invalid.json'],
+        run([*base, '--hashes', '-', '--results-file', 'invalid.json'],
             one + b'\nnot-a-hash\n', code=1)
         assert not (root / 'invalid.json').exists()
 
@@ -61,15 +61,15 @@ def main():
         # Raw CRLF bytes must hash exactly as a regular file does on Windows too.
         crlf = one + b'\r\n'
         hashes.write_bytes(crlf)
-        run([*base, '--hashes', '-', '--output', 'crlf-stdin.json'], crlf)
-        run([*base, '--hashes', hashes, '--output', 'crlf-file.json'])
+        run([*base, '--hashes', '-', '--results-file', 'crlf-stdin.json'], crlf)
+        run([*base, '--hashes', hashes, '--results-file', 'crlf-file.json'])
         assert json.loads((root / 'crlf-stdin.json').read_text())['job_id'] == json.loads(
             (root / 'crlf-file.json').read_text())['job_id']
 
-        search = ['recover', '--cpu', '--threads', '2', '--hashes', '-', '--mask', 'labpass4?d']
-        run([*search, '--session', 'stdin.session', '--limit', '1'], one + b'\n', code=4)
-        run([*search, '--resume', 'stdin.session'], one + b'\n# changed\n', code=1)
-        run([*search, '--resume', 'stdin.session', '--output', 'resumed.json'], one + b'\n')
+        search = ['recover', '--mode', 'mask', '--backend', 'cpu', '--cpu-threads', '2', '--hashes', '-', '--mask', 'labpass4?d']
+        run([*search, '--checkpoint-file', 'stdin.session', '--candidate-limit', '1'], one + b'\n', code=4)
+        run([*search, '--resume-from', 'stdin.session'], one + b'\n# changed\n', code=1)
+        run([*search, '--resume-from', 'stdin.session', '--results-file', 'resumed.json'], one + b'\n')
         assert json.loads((root / 'resumed.json').read_text())['recovered'] == 1
 
         # '-' is special only as the exact --hashes argument; ./- remains a file.
@@ -77,8 +77,8 @@ def main():
         run(['inspect', '--hashes', './-'])
         words = root / 'words.txt'
         words.write_text('labpass42\n', encoding='ascii')
-        run(['recover', '--cpu', '--hashes', '-', '--wordlist', words,
-             '--output', words, '--overwrite'], one + b'\n', code=1)
+        run(['recover', '--mode', 'wordlist', '--backend', 'cpu', '--hashes', '-', '--wordlist', words,
+             '--results-file', words, '--overwrite'], one + b'\n', code=1)
         assert words.read_text() == 'labpass42\n'
     print(f'PASS: {checks} stdin, limits, file-parity and resume checks')
 
