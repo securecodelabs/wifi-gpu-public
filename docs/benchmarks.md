@@ -12,7 +12,7 @@ The script uses a bundled synthetic WPA2 EAPOL v2 record and absent generated
 passwords. It verifies candidate counts and the absence of recovered matches:
 
 ```sh
-python scripts/benchmark_recovery.py --exe ./build-hip/wifi-gpu --backend hip --batch 262144 --group 64 --chunk 256 --limit 1000000 --repeats 5 --warmup --output-dir build/benchmark-hip
+python scripts/benchmark_recovery.py --exe ./build-hip/wifi-gpu --backend hip --batch-size 262144 --workgroup-size 64 --pbkdf2-chunk-size 256 --candidate-limit 1000000 --benchmark-runs 5 --warmup --output-dir build/benchmark-hip
 ```
 
 For OpenCL or Vulkan, change the backend and executable. All GPU backends
@@ -24,7 +24,7 @@ throughput. Output may include local paths and device details; review before sha
 For a derivation-only synthetic benchmark:
 
 ```sh
-wifi-gpu benchmark --backend hip --batch 262144 --group 64 --chunk 256 --repeats 5
+wifi-gpu benchmark --backend hip --batch-size 262144 --workgroup-size 64 --pbkdf2-chunk-size 256 --benchmark-runs 5
 ```
 
 ## OpenCL v0.16 measurements

@@ -47,7 +47,7 @@ public:
         (void)windows_name;
         handle=dlopen(linux_name,RTLD_NOW|RTLD_LOCAL);
 #endif
-        if(!handle) throw std::runtime_error(std::string("Cannot load GPU runtime ")+linux_name+"; install a compatible runtime/driver or use --cpu");
+        if(!handle) throw std::runtime_error(std::string("Cannot load GPU runtime ")+linux_name+"; install a compatible runtime/driver or use --backend cpu");
     }
     ~DynamicLibrary() {
 #ifdef _WIN32

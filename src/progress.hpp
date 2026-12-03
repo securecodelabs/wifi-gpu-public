@@ -11,6 +11,7 @@ namespace wifi {
 struct Progress {
     std::uint64_t run_started_at_ms=0;
     double elapsed_seconds=0;
+    double derivations_per_second=0;
     std::optional<double> candidates_per_second,eta_seconds,fraction;
     std::optional<double> search_eta_seconds,runtime_remaining_seconds,candidate_limit_eta_seconds;
     std::string eta_basis,progress_basis;
@@ -39,7 +40,7 @@ inline void apply_candidate_budget(Progress& p,std::uint64_t done,std::uint64_t 
 }
 }
 inline Progress search_progress(std::uint64_t next,std::uint64_t start,std::uint64_t valid,
-                                double elapsed,std::uint64_t limit,unsigned runtime,
+                                double elapsed,std::uint64_t limit,std::uint64_t runtime,
                                 std::optional<std::uint64_t> total,std::uint64_t started_at_ms=0,
                                 std::optional<std::uint64_t> valid_total=std::nullopt,
                                 std::optional<std::uint64_t> tested_total=std::nullopt) {
@@ -51,13 +52,17 @@ inline Progress search_progress(std::uint64_t next,std::uint64_t start,std::uint
         p.candidates_per_second=static_cast<double>(valid)/p.elapsed_seconds;
     if(valid_total && tested_total) progress_detail::apply_candidate_budget(p,*tested_total,*valid_total,"search",valid);
     else if(total) progress_detail::apply_candidate_budget(p,next,*total,"search",processed);
-    if(limit) progress_detail::apply_candidate_budget(p,processed,limit,"candidates",processed);
-    if(runtime) progress_detail::apply_budget(p,p.elapsed_seconds/runtime,std::max(0.0,runtime-p.elapsed_seconds),"time");
+    if(limit) {
+        auto budget=p; progress_detail::apply_candidate_budget(budget,processed,limit,"candidates",processed);
+        p.candidate_limit_eta_seconds=budget.candidate_limit_eta_seconds;
+    }
+    if(runtime) p.runtime_remaining_seconds=std::max(0.0,runtime-p.elapsed_seconds);
     return p;
 }
 inline std::string progress_json(const Progress& p) {
     auto number=[](const std::optional<double>& n) { return n?std::to_string(*n):"null"; };
-    return "{\"run_started_at_ms\":"+std::to_string(p.run_started_at_ms)+
+    return "{\"run_started_at_ms\":\""+std::to_string(p.run_started_at_ms)+"\""+
+        ",\"derivations_per_second\":"+std::to_string(p.derivations_per_second)+
         ",\"elapsed_seconds\":"+std::to_string(p.elapsed_seconds)+
         ",\"candidates_per_second\":"+number(p.candidates_per_second)+
         ",\"search_eta_seconds\":"+number(p.search_eta_seconds)+

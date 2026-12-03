@@ -1,10 +1,10 @@
 """Check recovery orchestration complexity locally or in CI, without a GPU build."""
 import argparse
 import json
-from pathlib import Path
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 
 def main():
@@ -24,12 +24,12 @@ def main():
         'CheckOptions': {'readability-function-cognitive-complexity.Threshold': 25},
     }
     result = subprocess.run([
-        tool, str(root/'src/recovery.cpp'), '--config='+json.dumps(config), '--',
+        tool, *(str(root/'src'/name) for name in ['candidates.cpp', 'recovery.cpp', 'recovery_config.cpp', 'checkpoint.cpp', 'preview.cpp']), '--config='+json.dumps(config), '--',
         '-std=c++17', '-I'+str(root/'src'), '-DWIFI_GPU_VERSION="'+version[1]+'"',
     ], cwd=root, check=False)
     if result.returncode:
         return result.returncode
-    print('PASS: recovery.cpp functions have cognitive complexity <= 25 (clang-tidy)')
+    print('PASS: candidate, recovery, configuration, checkpoint and preview functions have cognitive complexity <= 25')
     return 0
 
 

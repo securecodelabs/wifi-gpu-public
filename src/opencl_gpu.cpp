@@ -377,7 +377,7 @@ Batch OpenClEngine::derive_impl(const std::vector<Bytes>& passwords,const Bytes&
         auto ms=p.launch(kernel,passwords.size()*(kernel==p.loop.value ? p.loop_items : 1),group);
         result.gpu_ms+=ms; result.max_launch_ms=std::max(result.max_launch_ms,ms);
         result.max_submission_ms=result.max_launch_ms; ++result.submissions;
-        if(ms>250.0) throw std::runtime_error("Kernel exceeded 250 ms launch budget; reduce --batch or --chunk");
+        if(ms>250.0) throw std::runtime_error("Kernel exceeded 250 ms launch budget; reduce --batch-size or --pbkdf2-chunk-size");
         return ms;
     };
     run(p.init.value);

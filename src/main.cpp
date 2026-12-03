@@ -8,6 +8,7 @@
 #include "cpu.hpp"
 #include "crypto.hpp"
 #include "recovery.hpp"
+#include "preview.hpp"
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -42,37 +43,36 @@ Options options(int argc,char** argv) {
     o.command=argv[1];
     const std::set<std::string> commands={"help","--help","--version","devices","selftest","benchmark"};
     if(!commands.count(o.command)) throw std::invalid_argument("Unknown command: "+o.command);
-    const std::set<std::string> common={"--device","--kernel"};
-    const std::set<std::string> bench={"--batch","--group","--chunk","--repeats","--threads"};
+    const std::set<std::string> common={"--device-index","--kernel-file"};
+    const std::set<std::string> bench={"--batch-size","--workgroup-size","--pbkdf2-chunk-size","--benchmark-runs","--cpu-threads"};
     std::set<std::string> used;
     for(int i=2;i<argc;++i) {
         std::string key=argv[i];
         if(!used.insert(key).second) throw std::invalid_argument("Duplicate option: "+key);
-        if((key=="--cpu-only" && o.command=="selftest") || (key=="--cpu" && o.command=="benchmark")) { o.cpu_only=true; continue; }
         if(key=="--allow-software-vulkan" && (o.command=="devices" || o.command=="selftest" || o.command=="benchmark")) { o.allow_software=true; continue; }
         bool allowed=(key=="--backend" && (o.command=="devices" || o.command=="selftest" || o.command=="benchmark")) || ((o.command=="selftest" || o.command=="benchmark") && common.count(key)) ||
                      (o.command=="benchmark" && bench.count(key));
         if(!allowed) throw std::invalid_argument("Unsupported option for "+o.command+": "+key);
         if(i+1>=argc) throw std::invalid_argument("Missing value for "+key);
         std::string value=argv[++i];
-        if(key=="--backend") { o.backend=wifi::parse_backend(value); continue; }
-        if(key=="--kernel") { o.kernel=value; continue; }
+        if(key=="--backend") { o.cpu_only=value=="cpu"; if(!o.cpu_only) o.backend=wifi::parse_backend(value); continue; }
+        if(key=="--kernel-file") { o.kernel=value; continue; }
         auto n=integer(value);
-        if(key=="--threads") { if(n<1 || n>64) throw std::invalid_argument("--threads must be 1..64"); o.threads=n; }
-        else if(key=="--device") o.device=n;
-        else if(key=="--batch") { if(n<1 || n>wifi::gpu_batch_limit(wifi::Backend::OpenCl)) throw std::invalid_argument("--batch must be 1..262144"); o.batch=n; }
-        else if(key=="--group") { if(n<1 || n>256) throw std::invalid_argument("--group must be 1..256"); o.group=n; }
-        else if(key=="--chunk") { if(n<1 || n>wifi::gpu_chunk_limit(wifi::Backend::Vulkan)) throw std::invalid_argument("--chunk must be 1..1024 (OpenCL/Vulkan) or 1..256 (HIP)"); o.chunk=static_cast<std::uint32_t>(n); }
-        else if(key=="--repeats") { if(n<1 || n>10) throw std::invalid_argument("--repeats must be 1..10"); o.repeats=n; }
+        if(key=="--cpu-threads") { if(n<1 || n>64) throw std::invalid_argument("--cpu-threads must be 1..64"); o.threads=n; }
+        else if(key=="--device-index") o.device=n;
+        else if(key=="--batch-size") { if(n<1 || n>wifi::gpu_batch_limit(wifi::Backend::OpenCl)) throw std::invalid_argument("--batch-size must be 1..262144"); o.batch=n; }
+        else if(key=="--workgroup-size") { if(n<1 || n>256) throw std::invalid_argument("--workgroup-size must be 1..256"); o.group=n; }
+        else if(key=="--pbkdf2-chunk-size") { if(n<1 || n>wifi::gpu_chunk_limit(wifi::Backend::Vulkan)) throw std::invalid_argument("--pbkdf2-chunk-size must be 1..1024 (OpenCL/Vulkan) or 1..256 (HIP)"); o.chunk=static_cast<std::uint32_t>(n); } // CLI flag, not a credential. gitleaks:allow
+        else if(key=="--benchmark-runs") { if(n<1 || n>10) throw std::invalid_argument("--benchmark-runs must be 1..10"); o.repeats=n; }
     }
-    if(o.cpu_only && (used.count("--backend") || used.count("--device") || used.count("--kernel") || used.count("--group") || used.count("--chunk")))
+    if(o.cpu_only && (used.count("--device-index") || used.count("--kernel-file") || used.count("--workgroup-size") || used.count("--pbkdf2-chunk-size")))
         throw std::invalid_argument("CPU mode cannot be combined with GPU options");
-    if(used.count("--threads") && !o.cpu_only) throw std::invalid_argument("--threads requires --cpu");
-    if(o.chunk>wifi::gpu_chunk_limit(o.backend)) throw std::invalid_argument("--chunk exceeds backend limit (OpenCL/Vulkan: 1024; HIP: 256)");
+    if(used.count("--cpu-threads") && !o.cpu_only) throw std::invalid_argument("--cpu-threads requires --backend cpu");
+    if(o.chunk>wifi::gpu_chunk_limit(o.backend)) throw std::invalid_argument("--pbkdf2-chunk-size exceeds backend limit (OpenCL/Vulkan: 1024; HIP: 256)");
     if(o.allow_software && (o.cpu_only || o.backend!=wifi::Backend::Vulkan)) throw std::invalid_argument("--allow-software-vulkan requires Vulkan mode");
-    if(!used.count("--batch") && !o.cpu_only && o.backend==wifi::Backend::Hip) o.batch=262144;
+    if(!used.count("--batch-size") && !o.cpu_only && o.backend==wifi::Backend::Hip) o.batch=262144;
     if(o.batch>(o.cpu_only ? 4096 : wifi::gpu_batch_limit(o.backend)))
-        throw std::invalid_argument("--batch exceeds backend limit (GPU: 262144; CPU: 4096)");
+        throw std::invalid_argument("--batch-size exceeds backend limit (GPU: 262144; CPU: 4096)");
     return o;
 }
 std::string source(const Options& o) {
@@ -353,21 +353,26 @@ void benchmark(wifi::Gpu* gpu,wifi::Cpu* cpu,const Options& o) {
 
 int run_main(int argc,char** argv) {
     try {
-        if(argc>1 && (std::string(argv[1])=="recover" || std::string(argv[1])=="inspect"))
+        if(argc>1 && std::string(argv[1])=="capabilities") {
+            if(argc>3 || (argc==3 && std::string(argv[2])!="--json")) throw std::invalid_argument("capabilities accepts only --json");
+            std::cout<<wifi::capabilities_json()<<'\n'; return 0;
+        }
+        if(argc>1 && (std::string(argv[1])=="recover" || std::string(argv[1])=="inspect" || std::string(argv[1])=="preview"))
             return wifi::recovery_cli(argc,argv);
         const auto o=options(argc,argv);
         std::cout<<std::fixed<<std::setprecision(3);
         if(o.command=="help" || o.command=="--help") {
             std::cout<<"wifi-gpu "<<version<<" - HC22000 recovery for Windows/Linux, CPU/OpenCL/Vulkan/HIP\n"
-                <<"  devices [--backend opencl|vulkan|hip]\n  selftest [--cpu-only | --device N] [--kernel PATH]\n"
-                <<"  benchmark [--cpu [--threads 1..64] | --device N] [--batch N] [--group 1..256]\n"
-                <<"            [--chunk 1..1024 (OpenCL/Vulkan) / 1..256 (HIP)] [--repeats 1..10] [--kernel PATH]\n"
+                <<"  devices [--backend opencl|vulkan|hip]\n  selftest [--backend cpu | --device-index N] [--kernel-file PATH]\n"
+                <<"  benchmark [--backend cpu [--cpu-threads 1..64] | --device-index N] [--batch-size N] [--workgroup-size 1..256]\n"
+                <<"            [--pbkdf2-chunk-size 1..1024 (OpenCL/Vulkan) / 1..256 (HIP)] [--benchmark-runs 1..10] [--kernel-file PATH]\n"
                 <<"  --version\n--allow-software-vulkan explicitly enables CPU Vulkan devices for testing.\nGPU indices start at 0 within each backend. Default: "<<wifi::backend_name(wifi::default_backend())<<".\n  selftest, benchmark and recover accept --backend opencl|vulkan|hip.\n  HIP requires a Linux build with ROCm 7.2.\n";
             wifi::recovery_help();
             return 0;
         }
         if(o.command=="--version") { std::cout<<version<<'\n'; return 0; }
         if(o.command=="devices") {
+            if(o.cpu_only) { std::cout<<"CPU "<<wifi::cpu_provider()<<"\n"; return 0; }
             const auto devices=wifi::Gpu::devices(o.backend,o.allow_software);
             require(!devices.empty(),std::string("No ")+wifi::backend_name(o.backend)+" GPU detected");
             for(std::size_t i=0;i<devices.size();++i) print_device(i,devices[i]);
@@ -390,7 +395,15 @@ int run_main(int argc,char** argv) {
             std::cout<<"PASS: "<<tests.passed<<" CPU/GPU checks; full 32-byte PMKs compared against "<<wifi::cpu_provider()<<"\n";
         } else benchmark(&gpu,nullptr,o);
         return 0;
-    } catch(const std::exception& error) { std::cerr<<"error: "<<error.what()<<'\n'; return 1; }
+    } catch(const std::exception& error) {
+        std::cerr<<"error: "<<error.what()<<'\n';
+        for(int i=1;i<argc;++i) if(std::string(argv[i])=="--progress-json") {
+            std::string cause=error.what(); if(cause.size()>8192) cause.resize(8192);
+            std::cout<<"{\"schema\":2,\"event\":\"error\",\"code\":\"engine_failure\",\"message\":"<<wifi::json_string(cause)<<"}\n"<<std::flush;
+            break;
+        }
+        return 1;
+    }
 }
 
 #ifdef _WIN32

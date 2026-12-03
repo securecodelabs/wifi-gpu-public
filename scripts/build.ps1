@@ -19,7 +19,7 @@ $oldLocal = $env:ZIG_LOCAL_CACHE_DIR
 try {
     $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $output 'zig-global-cache'
     $env:ZIG_LOCAL_CACHE_DIR = Join-Path $output 'zig-local-cache'
-    $sources = @('src\main.cpp', 'src\gpu.cpp', 'src\opencl_gpu.cpp', 'src\hip_gpu.cpp', 'src\vulkan_gpu.cpp', 'src\reference.cpp', 'src\cpu.cpp', 'src\crypto.cpp', 'src\crypto_common.cpp', 'src\files.cpp', 'src\hc22000.cpp', 'src\candidates.cpp', 'src\recovery.cpp', 'src\recovery_tests.cpp') | ForEach-Object { Join-Path $root $_ }
+    $sources = @('src\main.cpp', 'src\gpu.cpp', 'src\opencl_gpu.cpp', 'src\hip_gpu.cpp', 'src\vulkan_gpu.cpp', 'src\reference.cpp', 'src\cpu.cpp', 'src\crypto.cpp', 'src\crypto_common.cpp', 'src\files.cpp', 'src\hc22000.cpp', 'src\candidates.cpp', 'src\recovery.cpp', 'src\recovery_config.cpp', 'src\checkpoint.cpp', 'src\preview.cpp', 'src\recovery_tests.cpp') | ForEach-Object { Join-Path $root $_ }
     & $Compiler c++ -std=c++17 -O3 -Wall -Wextra -Werror -include $versionHeader -I (Join-Path $root 'third_party\OpenCL-Headers') -I (Join-Path $root 'third_party\Vulkan-Headers') @sources -lbcrypt -lshell32 -o (Join-Path $output 'wifi-gpu.exe')
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $LASTEXITCODE" }
     New-Item -ItemType Directory -Force -Path (Join-Path $output 'kernels') | Out-Null

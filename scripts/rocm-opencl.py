@@ -126,12 +126,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--icd', type=Path, required=True, help='Installed AMD OpenCL .icd file')
-    parser.add_argument('--device', type=int, default=0, help='Index within the isolated AMD ICD')
-    parser.add_argument('--batch', type=int, default=65536)
-    parser.add_argument('--group', type=int, default=256)
-    parser.add_argument('--chunk', type=int, default=256)
-    parser.add_argument('--limit', type=int, default=1048576)
-    parser.add_argument('--repeats', type=int, default=5)
+    parser.add_argument('--device-index', dest='device', type=int, default=0, help='Index within the isolated AMD ICD')
+    parser.add_argument('--batch-size', dest='batch', type=int, default=65536)
+    parser.add_argument('--workgroup-size', dest='group', type=int, default=256)
+    parser.add_argument('--pbkdf2-chunk-size', dest='chunk', type=int, default=256)
+    parser.add_argument('--candidate-limit', dest='limit', type=int, default=1048576)
+    parser.add_argument('--benchmark-runs', dest='repeats', type=int, default=5)
     parser.add_argument('--check-only', action='store_true')
     parser.add_argument('--output-dir', type=Path, default=ROOT/'build/rocm-opencl')
     args = parser.parse_args(argv)
@@ -179,7 +179,7 @@ def main(argv=None):
         if args.check_only:
             run.report['status'] = 'preflight_passed'
         else:
-            gpu = ['--backend', 'opencl', '--device', str(args.device)]
+            gpu = ['--backend', 'opencl', '--device-index', str(args.device)]
             run.command('selftest', [exe, 'selftest', *gpu], timeout=600)
             # Use the independent hashlib/hmac fixture generator already used by tests.
             sys.path.insert(0, str(ROOT/'tests'))
@@ -187,10 +187,10 @@ def main(argv=None):
             positive = folder/'positive.hc22000'
             positive.write_text(oracle.record(password=b'000000FFFF')+'\n', encoding='ascii')
             result_path = folder/'positive.json'
-            options = ['--mask', MASK, '--batch', str(args.batch), '--group', str(args.group),
-                       '--chunk', str(args.chunk)]
-            run.command('known-positive', [exe, 'recover', *gpu, '--hashes', positive, *options,
-                                          '--limit', '65536', '--output', result_path])
+            options = ['--mask', MASK, '--batch-size', str(args.batch), '--workgroup-size', str(args.group),
+                       '--pbkdf2-chunk-size', str(args.chunk)]
+            run.command('known-positive', [exe, 'recover','--mode','mask', *gpu, '--hashes', positive, *options,
+                                          '--candidate-limit', '65536', '--results-file', result_path])
             result = json.loads(result_path.read_text())
             if not (result['status'] == 'recovered' and result['recovered'] == 1
                     and len(result['matches']) == 1 and result['matches'][0]['verified']
@@ -201,8 +201,8 @@ def main(argv=None):
             run.report['hardware_validated'] = True
             negative = folder/'absent.hc22000'
             negative.write_text(oracle.record(password=b'absent-benchmark')+'\n', encoding='ascii')
-            command = [exe, 'recover', *gpu, '--hashes', negative, *options,
-                       '--limit', str(args.limit)]
+            command = [exe, 'recover','--mode','mask', *gpu, '--hashes', negative, *options,
+                       '--candidate-limit', str(args.limit)]
             samples = []
             for index in range(-1, args.repeats):
                 name = 'warmup' if index < 0 else f'sample-{index+1}'

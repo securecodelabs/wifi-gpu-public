@@ -21,7 +21,7 @@ def main():
         hashes = root/'synthetic.hc22000'
         hashes.write_text('\n'.join(oracle.record(password=password) for password in passwords)+'\n',
                           encoding='ascii')
-        base = ['recover', '--hashes', str(hashes), '--mask', '?H'*10]
+        base = ['recover', '--mode', 'mask', '--hashes', str(hashes), '--mask', '?H'*10]
 
         def run(arguments, expected):
             result = subprocess.run([str(exe), *arguments], capture_output=True, text=True,
@@ -30,18 +30,18 @@ def main():
             return result
 
         # Check parsing after all options, including --batch before --backend.
-        for options in (['--batch', '262145', '--backend', args.backend],
-                        ['--batch', '262145', '--backend', 'vulkan'],
-                        ['--batch', '4097', '--cpu'],
-                        ['--backend', args.backend, '--batch', '0']):
+        for options in (['--batch-size', '262145', '--backend', args.backend],
+                        ['--batch-size', '262145', '--backend', 'vulkan'],
+                        ['--batch-size', '4097', '--backend', 'cpu'],
+                        ['--backend', args.backend, '--batch-size', '0']):
             run(['benchmark', *options], 1)
             run([*base, *options], 1)
 
         session = root/'run.session'
         first = root/'first.json'
-        result = run([*base, '--batch', '262144', '--backend', args.backend, '--group', '256',
-                      '--chunk', '256', '--limit', '262144', '--session', str(session),
-                      '--output', str(first)], 4)
+        result = run([*base, '--batch-size', '262144', '--backend', args.backend, '--workgroup-size', '256',
+                      '--pbkdf2-chunk-size', '256', '--candidate-limit', '262144', '--checkpoint-file', str(session),
+                      '--results-file', str(first)], 4)
         assert 'derivations=262144' in result.stderr
         snapshot = json.loads(first.read_text())
         assert snapshot['status'] == 'candidate_limit' and snapshot['recovered'] == 6
@@ -51,9 +51,9 @@ def main():
 
         # A smaller resumed batch must consume exactly the first remaining item.
         resumed = root/'resumed.json'
-        result = run([*base, '--backend', args.backend, '--batch', '8192', '--group', '128',
-                      '--chunk', '64', '--limit', '1', '--resume', str(session),
-                      '--output', str(resumed)], 0)
+        result = run([*base, '--backend', args.backend, '--batch-size', '8192', '--workgroup-size', '128',
+                      '--pbkdf2-chunk-size', '64', '--candidate-limit', '1', '--resume-from', str(session),
+                      '--results-file', str(resumed)], 0)
         snapshot = json.loads(resumed.read_text())
         assert snapshot['status'] == 'recovered' and snapshot['recovered'] == 7
         assert 'next=262145' in result.stderr and 'derivations=1' in result.stderr

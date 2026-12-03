@@ -20,8 +20,8 @@ with tempfile.TemporaryDirectory(prefix='wifi-hip-setup-') as temporary:
                              ('not a kernel', 'HIP kernel compilation failed'),
                              ('extern "C" __global__ void unrelated() {}', 'hipModuleGetFunction')]:
         source.write_text(text)
-        result = subprocess.run([str(exe), 'benchmark', '--backend', 'hip', '--kernel', str(source),
-                                 '--batch', '1', '--repeats', '1'], capture_output=True, text=True, timeout=60)
+        result = subprocess.run([str(exe), 'benchmark', '--backend', 'hip', '--kernel-file', str(source),
+                                 '--batch-size', '1', '--benchmark-runs', '1'], capture_output=True, text=True, timeout=60)
         assert result.returncode == 1 and diagnostic in result.stderr, result
     # Custom derivation kernels may omit the optional WPA filter. Recovery must
     # still produce an independently verified hit through CPU verification.
@@ -33,9 +33,9 @@ with tempfile.TemporaryDirectory(prefix='wifi-hip-setup-') as temporary:
     hashes.write_text(oracle.record(password=b'A1B2C3D4EF')+'\n')
     output = root/'result.json'
     # Omitted backend must select HIP in a HIP-enabled build.
-    result = subprocess.run([str(exe), 'recover', '--kernel', str(source),
-                             '--hashes', str(hashes), '--mask', 'A1B2C3D4?H?H', '--batch', '256',
-                             '--output', str(output)], capture_output=True, text=True, timeout=60)
+    result = subprocess.run([str(exe), 'recover', '--mode', 'mask', '--kernel-file', str(source),
+                             '--hashes', str(hashes), '--mask', 'A1B2C3D4?H?H', '--batch-size', '256',
+                             '--results-file', str(output)], capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result
     recovered = json.loads(output.read_text())
     assert recovered['hardware']['backend'] == 'hip' and recovered['recovered'] == 1
@@ -45,9 +45,9 @@ with tempfile.TemporaryDirectory(prefix='wifi-hip-setup-') as temporary:
     # even on gfx1200, then exercise a partial group and verify the full PMK.
     source.write_text('#undef WIFI_GPU_HIP_PAIR\n'+kernel)
     output = root/'legacy-result.json'
-    result = subprocess.run([str(exe), 'recover', '--backend', 'hip', '--kernel', str(source),
-                             '--hashes', str(hashes), '--mask', 'A1B2C3D4?H?H', '--batch', '67',
-                             '--output', str(output)], capture_output=True, text=True, timeout=60,
+    result = subprocess.run([str(exe), 'recover', '--mode', 'mask', '--backend', 'hip', '--kernel-file', str(source),
+                             '--hashes', str(hashes), '--mask', 'A1B2C3D4?H?H', '--batch-size', '67',
+                             '--results-file', str(output)], capture_output=True, text=True, timeout=60,
                             env={**os.environ, 'WIFI_GPU_HIP_STATS': '1'})
     assert result.returncode == 0, result
     assert 'pbkdf2_loop_split' in result.stderr, result.stderr

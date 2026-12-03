@@ -547,7 +547,7 @@ struct VulkanEngine final : GpuEngine {
             ++result.submissions;
             // CPU Vulkan is an explicit test mode and has no display watchdog.
             const double budget_ms=c->properties.deviceType==VK_PHYSICAL_DEVICE_TYPE_CPU ? 30000.0 : 250.0;
-            if(submission_ms>budget_ms) throw std::runtime_error("Vulkan submission exceeded "+std::to_string(budget_ms)+" ms budget; reduce --batch or --chunk");
+            if(submission_ms>budget_ms) throw std::runtime_error("Vulkan submission exceeded "+std::to_string(budget_ms)+" ms budget; reduce --batch-size or --pbkdf2-chunk-size");
         };
         run(0,static_cast<std::uint32_t>(word_count));
         for(std::uint32_t done=1;done<iterations;) {
