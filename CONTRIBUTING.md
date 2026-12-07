@@ -35,3 +35,13 @@ Release maintainers should update the version, run the full checks, and explicit
 create a matching version tag when ready to publish binaries. A routine source
 push is not a binary release. Archives must contain LICENSE, NOTICE, third-party
 license texts, provenance, and checksums. Keep the binary and runtime kernels together.
+
+Linux CI compiles the HIP backend using checksum-pinned ROCm 7.2 headers, then
+runs CPU and software Vulkan tests. It does not need a GPU or install a HIP
+runtime; hardware validation remains a separate supported-host check.
+
+CI checks out the event commit SHA. Releases resolve the version tag once and
+pass that SHA to every check and build, then recheck the tag before publication.
+A moved tag fails the release instead of mixing source revisions.
+Both named platform artifacts and their checksums must be present before
+publication; retry all builds if an earlier artifact has expired.
