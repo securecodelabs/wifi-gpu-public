@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -36,7 +36,7 @@ jobs:
     name: Security
     uses: ./.github/workflows/security.yaml # zizmor: ignore[self-repository] -- Same-commit reusable workflow; actionlint 1.7.12 does not support $/ yet.
     with:
-      ref: ${{ inputs.ref || github.ref }}
+      ref: ${{ inputs.ref || github.sha }}
   native:
     name: Native
     strategy:
@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -58,9 +58,15 @@ jobs:
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libssl-dev libvulkan1 mesa-vulkan-drivers
-      - name: Configure Linux with software Vulkan coverage
+      - name: Install checksum-pinned HIP headers
         if: runner.os == 'Linux'
-        run: cmake -S . -B build-ci -DCMAKE_BUILD_TYPE=Release -DWIFI_GPU_TEST_SOFTWARE_VULKAN=ON
+        run: |
+          curl --fail --location --silent --show-error https://repo.radeon.com/rocm/apt/7.2/pool/main/h/hip-dev/hip-dev_7.2.26015.70200-43~24.04_amd64.deb --output "$RUNNER_TEMP/hip-dev.deb"
+          echo "a85545d7b05b2d70837ce8a2bc7ea942a45300daed122ff7b2e317b1c8e8e14f  $RUNNER_TEMP/hip-dev.deb" | sha256sum --check
+          dpkg-deb --extract "$RUNNER_TEMP/hip-dev.deb" "$RUNNER_TEMP/hip-headers"
+      - name: Configure Linux with HIP compilation and software Vulkan coverage
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build-ci -DCMAKE_BUILD_TYPE=Release -DWIFI_GPU_ENABLE_HIP=ON "-DWIFI_GPU_HIP_INCLUDE_DIR=$RUNNER_TEMP/hip-headers/opt/rocm-7.2.0/include" -DWIFI_GPU_TEST_SOFTWARE_VULKAN=ON
       - name: Configure Windows
         if: runner.os == 'Windows'
         run: cmake -S . -B build-ci -A x64
@@ -85,7 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y clang libclang-rt-dev cmake libssl-dev
       - name: Configure ASan and UBSan
